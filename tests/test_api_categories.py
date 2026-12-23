@@ -98,4 +98,10 @@ def test_category_delete_endpoint_rejects_category_with_products(
     response = client.delete(f"/api/v1/categories/{category_id}")
 
     assert response.status_code == 409
-    assert response.json()["error"]["code"] == "CATEGORY_IN_USE"
+    assert response.json() == {
+        "error": {
+            "code": "CATEGORY_IN_USE",
+            "message": "A category containing products cannot be deleted.",
+            "details": [],
+        }
+    }
