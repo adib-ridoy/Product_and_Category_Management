@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.models import Product
@@ -48,6 +48,12 @@ class ProductRepository:
             func.lower(Product.sku) == sku.strip().lower()
         )
         return self._session.scalar(statement)
+
+    def has_products_in_category(self, category_id: int) -> bool:
+        statement = select(
+            exists().where(Product.category_id == category_id)
+        )
+        return bool(self._session.scalar(statement))
 
     def update(self, product: Product) -> Product:
         self._session.add(product)
