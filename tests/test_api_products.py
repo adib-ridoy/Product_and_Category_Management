@@ -135,3 +135,66 @@ def test_product_errors_and_validation(client: TestClient) -> None:
         response = method("/api/v1/products/999")
         assert response.status_code == 404
         assert response.json()["error"]["code"] == "PRODUCT_NOT_FOUND"
+
+
+def test_product_search_and_combined_filters(client: TestClient) -> None:
+    drinks = client.post("/api/v1/categories", json={"name": "Drinks"})
+    fruit = client.post("/api/v1/categories", json={"name": "Fruit"})
+    assert drinks.status_code == fruit.status_code == 201
+    drinks_id, fruit_id = drinks.json()["id"], fruit.json()["id"]
+    products = [
+        ("100% Orange Juice", "D1", drinks_id, True),
+        ("Orange Soda", "D2", drinks_id, False),
+        ("Orange", "F1", fruit_id, True),
+        ("Apple Juice", "D3", drinks_id, True),
+        ("Orange_Juice", "D4", drinks_id, True),
+    ]
+    for name, sku, category_id, is_active in products:
+        response = client.post(
+            "/api/v1/products",
+            json={
+                "name": name,
+                "sku": sku,
+                "price": "1.25",
+                "quantity": 1,
+                "is_active": is_active,
+                "category_id": category_id,
+            },
+        )
+        assert response.status_code == 201
+
+    def skus(params: dict[str, str | int]) -> list[str]:
+        response = client.get("/api/v1/products", params=params)
+        assert response.status_code == 200
+        return [product["sku"] for product in response.json()]
+
+    assert skus({"name": "oRaNgE"}) == ["D1", "D2", "F1", "D4"]
+    assert skus({"category_id": drinks_id}) == ["D1", "D2", "D3", "D4"]
+    assert skus({"is_active": "false"}) == ["D2"]
+    assert skus({
+        "name": "orange",
+        "category_id": drinks_id,
+        "is_active": "true",
+    }) == ["D1", "D4"]
+    assert skus({"name": "%"}) == ["D1"]
+    assert skus({"name": "_"}) == ["D4"]
+    assert skus({"category_id": 999}) == []
+    assert skus({"name": "not found"}) == []
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"category_id": "0"},
+        {"category_id": "-1"},
+        {"category_id": "abc"},
+        {"is_active": "invalid"},
+        {"is_active": "1"},
+    ],
+)
+def test_product_filters_reject_invalid_values(
+    client: TestClient,
+    params: dict[str, str],
+) -> None:
+    response = client.get("/api/v1/products", params=params)
+    assert response.status_code == 422

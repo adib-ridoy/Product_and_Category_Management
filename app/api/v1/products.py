@@ -1,6 +1,6 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 
 from app.api.dependencies import get_product_service
 from app.schemas import ProductCreate, ProductRead, ProductUpdate
@@ -26,10 +26,18 @@ def create_product(
 @router.get("", response_model=list[ProductRead])
 def list_products(
     service: Annotated[ProductService, Depends(get_product_service)],
+    name: str | None = None,
+    category_id: Annotated[int | None, Query(gt=0)] = None,
+    is_active: Literal["true", "false"] | None = None,
 ) -> list[ProductRead]:
+    active_filter = None if is_active is None else is_active == "true"
     return [
         ProductRead.model_validate(product)
-        for product in service.list_products()
+        for product in service.list_products(
+            name=name,
+            category_id=category_id,
+            is_active=active_filter,
+        )
     ]
 
 
