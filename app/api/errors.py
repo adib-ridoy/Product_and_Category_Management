@@ -13,8 +13,10 @@ logger = logging.getLogger(__name__)
 
 async def service_error_handler(
     _request: Request,
-    error: ServiceError,
+    error: Exception,
 ) -> JSONResponse:
+    if not isinstance(error, ServiceError):
+        raise TypeError("Expected ServiceError.") from error
     return JSONResponse(
         status_code=error.status_code,
         content={
@@ -29,8 +31,10 @@ async def service_error_handler(
 
 async def validation_error_handler(
     _request: Request,
-    error: RequestValidationError,
+    error: Exception,
 ) -> JSONResponse:
+    if not isinstance(error, RequestValidationError):
+        raise TypeError("Expected RequestValidationError.") from error
     details = [
         {"field": list(item["loc"]), "message": item["msg"]}
         for item in error.errors()
@@ -49,8 +53,10 @@ async def validation_error_handler(
 
 async def http_error_handler(
     _request: Request,
-    error: HTTPException,
+    error: Exception,
 ) -> JSONResponse:
+    if not isinstance(error, HTTPException):
+        raise TypeError("Expected HTTPException.") from error
     codes = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}
     return JSONResponse(
         status_code=error.status_code,

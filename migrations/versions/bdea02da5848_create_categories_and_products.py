@@ -1,7 +1,7 @@
 """create categories and products
 
 Revision ID: bdea02da5848
-Revises: 
+Revises:
 Create Date: 2026-12-22 17:23:31.091848
 
 """

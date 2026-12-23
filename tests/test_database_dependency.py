@@ -10,7 +10,9 @@ class FakeSession:
         self.closed = True
 
 
-def test_get_db_closes_session_after_request(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_get_db_closes_session_after_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     session = FakeSession()
     monkeypatch.setattr("app.api.dependencies.SessionLocal", lambda: session)
 
