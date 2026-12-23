@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.repositories import CategoryRepository, ProductRepository
 from app.services.category import CategoryService
+from app.services.product import ProductService
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -23,3 +24,11 @@ def get_category_service(
     categories = CategoryRepository(session)
     products = ProductRepository(session)
     return CategoryService(session, categories, products)
+
+
+def get_product_service(
+    session: Annotated[Session, Depends(get_db)],
+) -> ProductService:
+    products = ProductRepository(session)
+    categories = CategoryRepository(session)
+    return ProductService(session, products, categories)
