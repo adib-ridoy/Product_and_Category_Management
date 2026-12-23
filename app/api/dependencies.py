@@ -5,7 +5,11 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.repositories import CategoryRepository, ProductRepository
+from app.repositories import (
+    CategoryRepository,
+    ProductRepository,
+    SummaryRepository,
+)
 from app.services.category import CategoryService
 from app.services.product import ProductService
 
@@ -32,3 +36,9 @@ def get_product_service(
     products = ProductRepository(session)
     categories = CategoryRepository(session)
     return ProductService(session, products, categories)
+
+
+def get_summary_repository(
+    session: Annotated[Session, Depends(get_db)],
+) -> SummaryRepository:
+    return SummaryRepository(session)

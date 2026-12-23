@@ -198,3 +198,45 @@ def test_product_filters_reject_invalid_values(
 ) -> None:
     response = client.get("/api/v1/products", params=params)
     assert response.status_code == 422
+
+
+def test_summary_counts_categories_and_all_products(
+    client: TestClient,
+) -> None:
+    response = client.get("/api/v1/summary")
+    assert response.status_code == 200
+    assert response.json() == {"total_products": 0, "total_categories": 0}
+
+    drinks = client.post("/api/v1/categories", json={"name": "Drinks"})
+    fruit = client.post("/api/v1/categories", json={"name": "Fruit"})
+    assert drinks.status_code == fruit.status_code == 201
+    drinks_id = drinks.json()["id"]
+    fruit_id = fruit.json()["id"]
+    product_ids = []
+    for sku, active in (("ACTIVE", True), ("INACTIVE", False)):
+        product = client.post(
+            "/api/v1/products",
+            json={
+                "name": sku,
+                "sku": sku,
+                "price": "1.00",
+                "quantity": 1,
+                "is_active": active,
+                "category_id": drinks_id,
+            },
+        )
+        assert product.status_code == 201
+        product_ids.append(product.json()["id"])
+
+    assert client.get("/api/v1/summary").json() == {
+        "total_products": 2,
+        "total_categories": 2,
+    }
+
+    deleted = client.delete(f"/api/v1/products/{product_ids[0]}")
+    assert deleted.status_code == 204
+    assert client.delete(f"/api/v1/categories/{fruit_id}").status_code == 204
+    assert client.get("/api/v1/summary").json() == {
+        "total_products": 1,
+        "total_categories": 1,
+    }
