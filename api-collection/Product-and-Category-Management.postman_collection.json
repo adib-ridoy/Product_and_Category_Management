@@ -1,0 +1,343 @@
+{
+  "info": {
+    "name": "Product and Category Management API",
+    "description": "Import this collection into Postman and select No Environment so collection variables are not overridden. Point baseUrl to an API using a disposable database, never real data. Run the requests in order: the first request generates a unique fictional name and SKU; successful create requests save their IDs for later requests. The last two delete requests remove the sample product and category. If a run is interrupted, clean up its sample records before starting again. Prices are decimal strings; quantities are whole numbers.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000/api/v1" },
+    { "key": "runId", "value": "" },
+    { "key": "categoryId", "value": "" },
+    { "key": "productId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01 - Create category",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('runId', pm.variables.replaceIn('{{$guid}}'));",
+              "pm.collectionVariables.set('categoryId', '');",
+              "pm.collectionVariables.set('productId', '');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Created category: 201', function () { pm.response.to.have.status(201); });",
+              "if (pm.response.code === 201) { pm.collectionVariables.set('categoryId', String(pm.response.json().id)); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Fictional Beverages {{runId}}\"\n}" },
+        "url": "{{baseUrl}}/categories",
+        "description": "Creates a fictional category and saves its ID. Expected: 201."
+      }
+    },
+    {
+      "name": "02 - List categories",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Listed categories: 200', function () { pm.response.to.have.status(200); });"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/categories",
+        "description": "Lists all categories. Expected: 200."
+      }
+    },
+    {
+      "name": "03 - Get category",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Found category: 200', function () { pm.response.to.have.status(200); });"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/categories/{{categoryId}}",
+        "description": "Reads the category created by request 01. Expected: 200."
+      }
+    },
+    {
+      "name": "04 - Update category",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Updated category: 200', function () { pm.response.to.have.status(200); });"]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Fictional Drinks {{runId}}\"\n}" },
+        "url": "{{baseUrl}}/categories/{{categoryId}}",
+        "description": "Renames the sample category. Expected: 200."
+      }
+    },
+    {
+      "name": "05 - Create product",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Created product: 201', function () { pm.response.to.have.status(201); });",
+              "if (pm.response.code === 201) { pm.collectionVariables.set('productId', String(pm.response.json().id)); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Fictional Orange Juice\",\n  \"sku\": \"FICTIONAL-{{runId}}\",\n  \"price\": \"4.50\",\n  \"quantity\": 12,\n  \"is_active\": true,\n  \"category_id\": {{categoryId}}\n}"
+        },
+        "url": "{{baseUrl}}/products",
+        "description": "Creates a product in the sample category and saves its ID. Expected: 201."
+      }
+    },
+    {
+      "name": "06 - List products",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Listed products: 200', function () { pm.response.to.have.status(200); });"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/products",
+        "description": "Lists all products. Expected: 200."
+      }
+    },
+    {
+      "name": "07 - Search and filter products",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Filtered products: 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Sample product matches all filters', function () {",
+              "  const products = pm.response.json();",
+              "  pm.expect(products.some(function (product) { return String(product.id) === pm.collectionVariables.get('productId'); })).to.be.true;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/products?name=orange&category_id={{categoryId}}&is_active=true",
+        "description": "Combines case-insensitive name search, category, and active-status filters. Expected: 200."
+      }
+    },
+    {
+      "name": "08 - Get product",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Found product: 200', function () { pm.response.to.have.status(200); });"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/products/{{productId}}",
+        "description": "Reads the sample product. Expected: 200."
+      }
+    },
+    {
+      "name": "09 - Duplicate SKU conflict",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Duplicate SKU: 409', function () { pm.response.to.have.status(409); });",
+              "pm.test('SKU conflict code', function () { pm.expect(pm.response.json().error.code).to.eql('SKU_CONFLICT'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Fictional Apple Juice\",\n  \"sku\": \"FICTIONAL-{{runId}}\",\n  \"price\": \"3.25\",\n  \"quantity\": 5,\n  \"is_active\": true,\n  \"category_id\": {{categoryId}}\n}"
+        },
+        "url": "{{baseUrl}}/products",
+        "description": "Attempts to reuse the sample SKU. Expected: 409 SKU_CONFLICT."
+      }
+    },
+    {
+      "name": "10 - Reject invalid quantity",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Invalid quantity: 422', function () { pm.response.to.have.status(422); });",
+              "pm.test('Validation error code', function () { pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"quantity\": -1\n}" },
+        "url": "{{baseUrl}}/products/{{productId}}",
+        "description": "Demonstrates the validation error envelope. Expected: 422 VALIDATION_ERROR."
+      }
+    },
+    {
+      "name": "11 - Update product",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Updated product: 200', function () { pm.response.to.have.status(200); });"]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"price\": \"5.00\",\n  \"quantity\": 0,\n  \"is_active\": false\n}"
+        },
+        "url": "{{baseUrl}}/products/{{productId}}",
+        "description": "Updates the sample product, setting its stock to zero and status to inactive. Expected: 200."
+      }
+    },
+    {
+      "name": "12 - Get summary",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Summary: 200', function () { pm.response.to.have.status(200); });"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/summary",
+        "description": "Returns total_products and total_categories, including inactive products. Expected: 200."
+      }
+    },
+    {
+      "name": "13 - Reject deletion of category in use",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Category in use: 409', function () { pm.response.to.have.status(409); });",
+              "pm.test('Category in use code', function () { pm.expect(pm.response.json().error.code).to.eql('CATEGORY_IN_USE'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/categories/{{categoryId}}",
+        "description": "The inactive product still belongs to the category. Expected: 409 CATEGORY_IN_USE."
+      }
+    },
+    {
+      "name": "14 - Delete product",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Deleted product: 204', function () { pm.response.to.have.status(204); });"]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/products/{{productId}}",
+        "description": "Deletes the sample product. Expected: 204 with no body."
+      }
+    },
+    {
+      "name": "15 - Get deleted product",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Missing product: 404', function () { pm.response.to.have.status(404); });",
+              "pm.test('Product not found code', function () { pm.expect(pm.response.json().error.code).to.eql('PRODUCT_NOT_FOUND'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/products/{{productId}}",
+        "description": "Demonstrates the missing-record error envelope after deletion. Expected: 404 PRODUCT_NOT_FOUND."
+      }
+    },
+    {
+      "name": "16 - Delete category",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Deleted category: 204', function () { pm.response.to.have.status(204); });"]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/categories/{{categoryId}}",
+        "description": "Deletes the sample category after its product is removed. Expected: 204 with no body."
+      }
+    }
+  ]
+}
