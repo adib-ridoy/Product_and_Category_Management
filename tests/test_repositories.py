@@ -1,29 +1,9 @@
-from collections.abc import Iterator
 from decimal import Decimal
 
-import pytest
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
 
-from app.database import Base
 from app.models import Category, Product
 from app.repositories import CategoryRepository, ProductRepository
-
-
-@pytest.fixture
-def db_session() -> Iterator[Session]:
-    test_engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(test_engine)
-
-    with Session(test_engine) as session:
-        yield session
-
-    test_engine.dispose()
 
 
 def test_category_repository_crud_and_case_insensitive_lookup(
@@ -84,6 +64,7 @@ def test_product_repository_crud_and_combined_filters(
         )
     )
 
+    assert repository.has_products_in_category(drinks.id)
     assert repository.get_by_id(orange_juice.id) is orange_juice
     assert repository.get_by_sku(" drink-001 ") is orange_juice
     assert repository.list_filtered(
