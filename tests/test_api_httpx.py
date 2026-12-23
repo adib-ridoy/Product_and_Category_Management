@@ -1,16 +1,40 @@
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 
 import httpx
 import pytest
+from fastapi import Request
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db
+from app.api.errors import (
+    http_error_handler,
+    service_error_handler,
+    validation_error_handler,
+)
 from app.main import app
 
 
 @pytest.fixture
 def anyio_backend() -> str:
     return "asyncio"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("handler", "expected_type"),
+    [
+        (service_error_handler, "ServiceError"),
+        (validation_error_handler, "RequestValidationError"),
+        (http_error_handler, "HTTPException"),
+    ],
+)
+async def test_error_handlers_reject_unexpected_exception_types(
+    handler: Callable[[Request, Exception], Awaitable[JSONResponse]],
+    expected_type: str,
+) -> None:
+    with pytest.raises(TypeError, match=f"Expected {expected_type}."):
+        await handler(Request({"type": "http"}), ValueError("unexpected"))
 
 
 @pytest.fixture

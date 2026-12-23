@@ -44,4 +44,7 @@ def test_models_declare_required_fields_and_integrity_rules() -> None:
         "ck_products_price_non_negative",
         "ck_products_quantity_non_negative",
     }
-    assert next(iter(product_table.c.category_id.foreign_keys)).ondelete == "RESTRICT"
+    assert (
+        next(iter(product_table.c.category_id.foreign_keys)).ondelete
+        == "RESTRICT"
+    )
