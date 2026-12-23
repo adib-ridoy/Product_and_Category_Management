@@ -2,6 +2,7 @@
 
 from app.schemas.category import CategoryCreate, CategoryRead, CategoryUpdate
 from app.schemas.product import ProductCreate, ProductRead, ProductUpdate
+from app.schemas.summary import SummaryRead
 
 __all__ = [
     "CategoryCreate",
@@ -10,4 +11,5 @@ __all__ = [
     "ProductCreate",
     "ProductRead",
     "ProductUpdate",
+    "SummaryRead",
 ]
