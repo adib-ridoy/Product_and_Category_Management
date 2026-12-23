@@ -11,8 +11,9 @@ Alembic, and PostgreSQL. There is no frontend.
 - Git
 - Optional: Postman for the included request collection
 
-The commands below use PowerShell on Windows and are run from the project root.
-Use fictional data and disposable databases when trying the examples.
+**All terminal commands in this README are for Windows PowerShell**, not Bash
+or Command Prompt. Run them from the project root and use fictional data and
+disposable databases when trying the examples.
 
 ## Setup
 
