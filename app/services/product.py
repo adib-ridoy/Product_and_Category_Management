@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.models import Product
 from app.repositories import CategoryRepository, ProductRepository
 from app.schemas import ProductCreate, ProductUpdate
-from app.services.errors import ServiceError
+from app.services.errors import ServiceError, is_postgres_constraint
 
 
 class ProductService:
@@ -123,10 +123,20 @@ class ProductService:
             self._session.commit()
         except IntegrityError as error:
             self._session.rollback()
-            if "uq_products_sku_ci" in str(error.orig):
+            if is_postgres_constraint(error, "23505", "uq_products_sku_ci"):
                 raise ServiceError(
                     "SKU_CONFLICT",
                     "A product with this SKU already exists.",
                     409,
+                ) from error
+            if is_postgres_constraint(
+                error,
+                "23503",
+                "products_category_id_fkey",
+            ):
+                raise ServiceError(
+                    "INVALID_CATEGORY",
+                    "The specified category does not exist.",
+                    422,
                 ) from error
             raise

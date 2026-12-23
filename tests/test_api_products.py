@@ -97,7 +97,13 @@ def test_product_errors_and_validation(client: TestClient) -> None:
         "/api/v1/products", json={**payload, "sku": "drink-001"}
     )
     assert duplicate.status_code == 409
-    assert duplicate.json()["error"]["code"] == "SKU_CONFLICT"
+    assert duplicate.json() == {
+        "error": {
+            "code": "SKU_CONFLICT",
+            "message": "A product with this SKU already exists.",
+            "details": [],
+        }
+    }
 
     second = client.post(
         "/api/v1/products", json={**payload, "sku": "DRINK-002"}
@@ -134,7 +140,13 @@ def test_product_errors_and_validation(client: TestClient) -> None:
     for method in (client.get, client.delete):
         response = method("/api/v1/products/999")
         assert response.status_code == 404
-        assert response.json()["error"]["code"] == "PRODUCT_NOT_FOUND"
+        assert response.json() == {
+            "error": {
+                "code": "PRODUCT_NOT_FOUND",
+                "message": "Product not found.",
+                "details": [],
+            }
+        }
 
 
 def test_product_search_and_combined_filters(client: TestClient) -> None:
@@ -198,6 +210,85 @@ def test_product_filters_reject_invalid_values(
 ) -> None:
     response = client.get("/api/v1/products", params=params)
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("method", "url", "payload", "location"),
+    [
+        ("POST", "/api/v1/products", {}, ["body", "name"]),
+        ("PATCH", "/api/v1/products/1", {}, ["body"]),
+        ("GET", "/api/v1/products/0", None, ["path", "product_id"]),
+        (
+            "GET",
+            "/api/v1/products?is_active=invalid",
+            None,
+            ["query", "is_active"],
+        ),
+    ],
+)
+def test_validation_errors_use_consistent_envelope(
+    client: TestClient,
+    method: str,
+    url: str,
+    payload: dict[str, object] | None,
+    location: list[str],
+) -> None:
+    response = client.request(method, url, json=payload)
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["message"] == "Request validation failed."
+    assert any(detail["field"] == location for detail in error["details"])
+
+
+def test_http_errors_use_consistent_envelope(client: TestClient) -> None:
+    missing = client.get("/api/v1/no-such-route")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "NOT_FOUND"
+
+    method_not_allowed = client.put("/api/v1/products")
+    assert method_not_allowed.status_code == 405
+    assert method_not_allowed.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
+    assert "POST" in method_not_allowed.headers["allow"]
+
+
+def test_invalid_json_does_not_expose_request_body(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/products",
+        content='{"private":',
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert "private" not in response.text
+
+
+def test_unexpected_error_is_logged_and_not_exposed(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from app.api.dependencies import get_summary_repository
+
+    def fail() -> None:
+        raise RuntimeError("private diagnostic")
+
+    app.dependency_overrides[get_summary_repository] = fail
+    try:
+        with TestClient(app, raise_server_exceptions=False) as test_client:
+            response = test_client.get("/api/v1/summary")
+    finally:
+        del app.dependency_overrides[get_summary_repository]
+
+    assert response.status_code == 500
+    assert response.json() == {
+        "error": {
+            "code": "INTERNAL_SERVER_ERROR",
+            "message": "An unexpected error occurred.",
+            "details": [],
+        }
+    }
+    assert "private diagnostic" not in response.text
+    assert "private diagnostic" in caplog.text
 
 
 def test_summary_counts_categories_and_all_products(

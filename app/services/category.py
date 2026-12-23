@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.models import Category
 from app.repositories import CategoryRepository, ProductRepository
 from app.schemas import CategoryUpdate
-from app.services.errors import ServiceError
+from app.services.errors import ServiceError, is_postgres_constraint
 
 
 class CategoryService:
@@ -92,7 +92,11 @@ class CategoryService:
             self._session.commit()
         except IntegrityError as error:
             self._session.rollback()
-            if "products_category_id_fkey" in str(error.orig):
+            if is_postgres_constraint(
+                error,
+                "23001",
+                "products_category_id_fkey",
+            ):
                 raise ServiceError(
                     "CATEGORY_IN_USE",
                     "A category containing products cannot be deleted.",
@@ -112,6 +116,6 @@ class CategoryService:
             self._session.commit()
         except IntegrityError as error:
             self._session.rollback()
-            if constraint_name in str(error.orig):
+            if is_postgres_constraint(error, "23505", constraint_name):
                 raise ServiceError(code, message, 409) from error
             raise
