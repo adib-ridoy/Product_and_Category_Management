@@ -1,6 +1,13 @@
 from fastapi import FastAPI
 
+from app.api.errors import service_error_handler
+from app.api.v1.categories import router as categories_router
+from app.services.errors import ServiceError
+
+
 app = FastAPI(
     title="Product and Category Management API",
     version="0.1.0",
 )
+app.add_exception_handler(ServiceError, service_error_handler)
+app.include_router(categories_router, prefix="/api/v1")
