@@ -78,6 +78,78 @@ def test_product_crud_and_category_reassignment(client: TestClient) -> None:
     assert client.get(product_url).status_code == 404
 
 
+def test_zero_values_and_inactive_product_round_trip(
+    client: TestClient,
+) -> None:
+    category = client.post("/api/v1/categories", json={"name": "Drinks"})
+    assert category.status_code == 201
+    category_id = category.json()["id"]
+    created = client.post(
+        "/api/v1/products",
+        json={
+            "name": "Sample",
+            "sku": "ZERO-001",
+            "price": "0.00",
+            "quantity": 0,
+            "is_active": False,
+            "category_id": category_id,
+        },
+    )
+    assert created.status_code == 201
+    product = created.json()
+    assert product["price"] == "0.00"
+    assert product["quantity"] == 0
+    assert product["is_active"] is False
+    retrieved = client.get(f"/api/v1/products/{product['id']}")
+    assert retrieved.status_code == 200
+    assert retrieved.json() == product
+
+    restricted = client.delete(f"/api/v1/categories/{category_id}")
+    assert restricted.status_code == 409
+    assert restricted.json()["error"]["code"] == "CATEGORY_IN_USE"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("price", "-0.01"), ("quantity", -1), ("quantity", 1.5)],
+)
+def test_invalid_product_values_do_not_change_database(
+    client: TestClient,
+    field: str,
+    value: str | int | float,
+) -> None:
+    category = client.post("/api/v1/categories", json={"name": "Drinks"})
+    assert category.status_code == 201
+    payload = {
+        "name": "Sample",
+        "sku": "ITEM-001",
+        "price": "1.00",
+        "quantity": 2,
+        "is_active": True,
+        "category_id": category.json()["id"],
+    }
+    created = client.post("/api/v1/products", json=payload)
+    assert created.status_code == 201
+    original = created.json()
+    product_url = f"/api/v1/products/{original['id']}"
+
+    invalid_create = client.post(
+        "/api/v1/products",
+        json={**payload, "sku": "ITEM-002", field: value},
+    )
+    invalid_update = client.patch(product_url, json={field: value})
+    for response in (invalid_create, invalid_update):
+        assert response.status_code == 422
+        error = response.json()["error"]
+        assert error["code"] == "VALIDATION_ERROR"
+        assert any(
+            detail["field"][:2] == ["body", field]
+            for detail in error["details"]
+        )
+    assert client.get(product_url).json() == original
+    assert client.get("/api/v1/summary").json()["total_products"] == 1
+
+
 def test_product_errors_and_validation(client: TestClient) -> None:
     category = client.post("/api/v1/categories", json={"name": "Beverages"})
     category_id = category.json()["id"]
