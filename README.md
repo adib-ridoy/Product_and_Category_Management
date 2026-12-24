@@ -18,15 +18,28 @@ disposable databases when trying the examples.
 ## Setup
 
 1. Clone the repository and open its root directory.
-2. Create a virtual environment and install the application and test
+2. Check the Python 3 version selected by the Windows Python launcher:
+
+   ```powershell
+   py -3 --version
+   ```
+
+   It must be Python 3.12 or later. If an older version is selected, install a
+   compatible version or select an installed newer version explicitly. For
+   example, replace `<minor>` with its minor version in
+   `py -3.<minor> -m venv .venv`.
+
+   Create a virtual environment and install the application and test
    dependencies:
 
    ```powershell
-   py -3.12 -m venv .venv
+   py -3 -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
    ```
 
-   If using a later Python version, select that version instead of `-3.12`.
+   If you selected a version explicitly in the previous step, use that command
+   instead of `py -3 -m venv .venv`. Newly released Python versions may require
+   compatible dependency releases.
 
 3. Create a PostgreSQL database for the application. For example, using a
    PostgreSQL role with permission to create databases:
