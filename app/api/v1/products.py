@@ -27,7 +27,15 @@ def create_product(
 def list_products(
     service: Annotated[ProductService, Depends(get_product_service)],
     name: str | None = None,
-    category_id: Annotated[int | None, Query(gt=0)] = None,
+    category_id: Annotated[
+        int | None,
+        Query(
+            gt=0,
+            description=(
+                "Include products in this category and its descendants."
+            ),
+        ),
+    ] = None,
     is_active: Literal["true", "false"] | None = None,
 ) -> list[ProductRead]:
     active_filter = None if is_active is None else is_active == "true"

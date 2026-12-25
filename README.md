@@ -210,8 +210,8 @@ product belongs to exactly one category. A category's parent is optional.
   `price >= 0` and `quantity >= 0`; price is stored as `NUMERIC(10,2)`.
 
 The API supports creating and moving categories through `parent_id`; category
-responses remain flat. Product category filters currently match only the
-supplied category ID, not its descendants.
+responses remain flat. Product category filters include the selected category
+and all its descendants.
 
 **Additional API validation:** Names and SKUs are trimmed and must not be
 blank; IDs must be positive; quantity must be a whole JSON number; and price
@@ -303,8 +303,9 @@ Invoke-RestMethod "http://127.0.0.1:8000/api/v1/products?name=orange&category_id
 ```
 
 All three query parameters are optional. `category_id` must be a positive
-integer and `is_active` must be `true` or `false`. Summary counts include
-active and inactive products.
+integer and includes products in that category and all descendant categories.
+`is_active` must be `true` or `false`. Summary counts include active and
+inactive products and count parent categories and subcategories together.
 
 ### Input and business rules
 
@@ -422,8 +423,8 @@ destructive tests against real data.
 | Create or move a category | Parent is valid, sibling names remain unique, and cycles are rejected | Automated schema, API, and service tests |
 | Delete a category containing an active or inactive product | 409 `CATEGORY_IN_USE`; the category remains | Automated API and service tests |
 | Delete a category containing children | 409 `CATEGORY_IN_USE`; the parent and children remain | Automated model and service tests |
-| Search by name and combine category and status filters | Only matching products are returned; name search ignores case | Automated repository and API tests |
-| Count products and categories before and after changes | Summary counts match stored records and include inactive products | Automated API tests |
+| Search by name and combine category and status filters | Matching products include descendants; name search ignores case | Automated repository and API tests |
+| Count products and categories before and after changes | Counts include inactive products and all category levels | Automated API tests |
 | Zero, negative, and fractional values; missing, null, or unknown fields | Zero is accepted where valid; invalid input returns 422 without an unintended write | Automated schema and API tests |
 | Invalid category, missing record, and malformed request | Relevant 422 or 404 error uses the common envelope | Automated API tests |
 | Inspect model constraints and translate database errors | Models declare expected constraints; known database conflicts map to business errors | Automated model and service tests |
