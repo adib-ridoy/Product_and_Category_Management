@@ -96,6 +96,10 @@ To verify a fresh installation, point `DATABASE_URL` to a new disposable
 database and run these commands there. Tests create their own tables and do
 not replace migration verification.
 
+The category hierarchy migration sets existing categories' `parent_id` to
+null. Downgrading it removes parent links and requires category names to be
+globally unique again; back up data and resolve duplicate names first.
+
 When models change, generate and review a migration before applying it:
 
 ```powershell
@@ -173,9 +177,11 @@ design rather than a claim of strict dependency inversion.
 ```mermaid
 erDiagram
     CATEGORIES ||--o{ PRODUCTS : contains
+    CATEGORIES o|--o{ CATEGORIES : parent_of
     CATEGORIES {
         integer id PK
-        varchar name "NOT NULL; unique ignoring case"
+        varchar name "NOT NULL; unique among siblings ignoring case"
+        integer parent_id FK "nullable"
     }
     PRODUCTS {
         integer id PK
@@ -188,18 +194,26 @@ erDiagram
     }
 ```
 
-One category can contain zero or many products; each product belongs to
-exactly one category.
+One category can contain zero or many products and child categories; each
+product belongs to exactly one category. A category's parent is optional.
 
 **Database constraints**
 
 - `categories.id` and `products.id` are generated integer primary keys.
-- Unique indexes on `lower(categories.name)` and `lower(products.sku)` enforce
-  case-insensitive uniqueness.
+- Unique indexes enforce case-insensitive category name uniqueness among
+  siblings (including root categories) and global SKU uniqueness.
+- `categories.parent_id` references `categories.id` with `ON DELETE RESTRICT`,
+  preventing deletion of a category with children.
 - `products.category_id` references `categories.id` with `ON DELETE RESTRICT`,
   so a referenced category cannot be deleted.
-- All fields shown are non-null. Check constraints require `price >= 0` and
-  `quantity >= 0`; price is stored as `NUMERIC(10,2)`.
+- All fields except `parent_id` are non-null. Check constraints require
+  `price >= 0` and `quantity >= 0`; price is stored as `NUMERIC(10,2)`.
+
+The database model supports category hierarchies, but the current API does not
+yet expose parent assignment or descendant-inclusive product filtering.
+Category lists and responses remain flat, and product category filters match
+only the supplied category ID. Cycle prevention and hierarchy management are
+not yet implemented.
 
 **Additional API validation:** Names and SKUs are trimmed and must not be
 blank; IDs must be positive; quantity must be a whole JSON number; and price
@@ -285,8 +299,9 @@ active and inactive products.
 
 ### Input and business rules
 
-- Category names and product SKUs are unique, ignoring case. Names and SKUs
-  are trimmed and cannot be blank.
+- Category names are unique among siblings, and product SKUs are globally
+  unique, ignoring case. Names and SKUs are trimmed and cannot be blank.
+  Categories created through the current API are top-level categories.
 - A product requires a name, SKU, price, quantity, active status, and an
   existing category ID.
 - Send price as a non-negative decimal **string**, with at most eight digits
@@ -295,9 +310,8 @@ active and inactive products.
 - Quantity is a non-negative whole number, and `is_active` is a JSON boolean.
 - PATCH requests must include at least one valid field. Null values and
   unknown fields are rejected.
-- A category containing products, including inactive products, cannot be
-  deleted. Delete or reassign its products first. Successful deletes return
-  204 with no response body.
+- A category containing products, including inactive products, or child
+  categories cannot be deleted. Successful deletes return 204 with no body.
 
 ### Errors
 
@@ -316,17 +330,18 @@ For example, attempting to delete a category that contains products returns
 ```
 
 Validation errors return 422 with field details. Missing records return 404;
-duplicate category names or SKUs and deletion of a category in use return
-409. A nonexistent category supplied for a product returns 422. Unexpected
-errors return a generic 500 response and are logged by the application.
+duplicate sibling category names or SKUs and deletion of a category in use
+return 409. A nonexistent category supplied for a product returns 422.
+Unexpected errors return a generic 500 response and are logged by the
+application.
 
 | Status | Error code | Example cause |
 | --- | --- | --- |
 | 422 | `VALIDATION_ERROR` | Missing field, invalid price, or negative quantity |
 | 422 | `INVALID_CATEGORY` | Product refers to a nonexistent category |
 | 404 | `CATEGORY_NOT_FOUND` or `PRODUCT_NOT_FOUND` | Requested record does not exist |
-| 409 | `CATEGORY_NAME_CONFLICT` or `SKU_CONFLICT` | Duplicate name or SKU, ignoring case |
-| 409 | `CATEGORY_IN_USE` | Attempt to delete a category with products |
+| 409 | `CATEGORY_NAME_CONFLICT` or `SKU_CONFLICT` | Duplicate sibling name or SKU, ignoring case |
+| 409 | `CATEGORY_IN_USE` | Attempt to delete a category with products or children |
 | 404 or 405 | `NOT_FOUND` or `METHOD_NOT_ALLOWED` | Unknown route or unsupported method |
 | 500 | `INTERNAL_SERVER_ERROR` | Unexpected server error |
 
@@ -351,8 +366,8 @@ setup. The default test run uses an isolated, in-memory SQLite database:
 ```
 
 SQLite is used only for the default tests, not as the application database.
-The PostgreSQL-specific isolation test is skipped in this mode. SQLite tests
-do not establish that PostgreSQL constraints or migrations work.
+The PostgreSQL-specific isolation and migration tests are skipped in this mode.
+SQLite tests do not establish that PostgreSQL constraints or migrations work.
 
 To run against PostgreSQL, first create a **separate disposable** database.
 Never use an application database or real data:
@@ -376,15 +391,6 @@ variable when finished if desired:
 Remove-Item Env:\TEST_DATABASE_URL
 ```
 
-### GitHub Actions CI
-
-The [CI workflow](.github/workflows/ci.yml) runs on pushes and pull requests.
-It installs the project on Python 3.12, runs the SQLite suite, verifies Alembic
-migrations on a fresh PostgreSQL test database, and runs the PostgreSQL suite.
-The PostgreSQL service and its example credentials exist only for the CI job;
-do not use real credentials in the workflow. View results and logs in the
-repository's **Actions** tab after pushing.
-
 ## Test plan
 
 **Objective:** Verify the functional requirements, business rules, response
@@ -400,8 +406,9 @@ destructive tests against real data.
 | --- | --- | --- |
 | Create, list, get, update, and delete an empty category | Correct data and success statuses; missing records return 404 | Automated category API and service tests |
 | Create, list, get, update, reassign, and delete a product | Changes persist, the category exists, and deleted products return 404 | Automated product API and service tests |
-| Duplicate category name or SKU with different letter case | 409 with the relevant conflict code | Automated API and service tests |
+| Duplicate sibling category name or SKU with different letter case | 409 with the relevant conflict code | Automated model, API, and service tests |
 | Delete a category containing an active or inactive product | 409 `CATEGORY_IN_USE`; the category remains | Automated API and service tests |
+| Delete a category containing children | 409 `CATEGORY_IN_USE`; the parent and children remain | Automated model and service tests |
 | Search by name and combine category and status filters | Only matching products are returned; name search ignores case | Automated repository and API tests |
 | Count products and categories before and after changes | Summary counts match stored records and include inactive products | Automated API tests |
 | Zero, negative, and fractional values; missing, null, or unknown fields | Zero is accepted where valid; invalid input returns 422 without an unintended write | Automated schema and API tests |
@@ -412,8 +419,8 @@ destructive tests against real data.
 **Execution and exit criteria:**
 
 1. Run the default Pytest suite and the PostgreSQL suite using the commands in
-   [Testing](#testing). The PostgreSQL-only isolation check is expected to
-   skip in the default SQLite run.
+   [Testing](#testing). The PostgreSQL-only isolation and migration checks are
+   expected to skip in the default SQLite run.
 2. On a new disposable PostgreSQL database, apply the migrations and run
    `alembic current` and `alembic check` as described in
    [Migrations](#migrations). Verify the unique indexes, foreign key,
@@ -422,6 +429,6 @@ destructive tests against real data.
 3. Optionally run the Postman collection in order against a disposable API
    database. If interrupted, clean up its sample records.
 4. The plan passes when both automated suites pass apart from the stated
-   SQLite skip, migration and constraint checks succeed, and no test data
+   SQLite skips, migration and constraint checks succeed, and no test data
    remains outside the disposable databases. Investigate failures and rerun
    the affected checks before considering the work complete.

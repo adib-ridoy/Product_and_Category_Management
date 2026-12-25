@@ -61,7 +61,9 @@ class CategoryService:
                 "A validated category update must include a name."
             )
 
-        duplicate = self._categories.get_by_name(update.name)
+        duplicate = self._categories.get_by_name(
+            update.name, category.parent_id
+        )
         if duplicate is not None and duplicate.id != category.id:
             raise ServiceError(
                 "CATEGORY_NAME_CONFLICT",
@@ -72,7 +74,11 @@ class CategoryService:
         category.name = update.name
         self._commit_or_raise_conflict(
             lambda: self._categories.update(category),
-            "uq_categories_name_ci",
+            (
+                "uq_categories_name_ci"
+                if category.parent_id is None
+                else "uq_categories_parent_name_ci"
+            ),
             "CATEGORY_NAME_CONFLICT",
             "A category with this name already exists.",
         )
@@ -84,6 +90,12 @@ class CategoryService:
             raise ServiceError(
                 "CATEGORY_IN_USE",
                 "A category containing products cannot be deleted.",
+                409,
+            )
+        if self._categories.has_children(category_id):
+            raise ServiceError(
+                "CATEGORY_IN_USE",
+                "A category containing subcategories cannot be deleted.",
                 409,
             )
 
@@ -100,6 +112,16 @@ class CategoryService:
                 raise ServiceError(
                     "CATEGORY_IN_USE",
                     "A category containing products cannot be deleted.",
+                    409,
+                ) from error
+            if is_postgres_constraint(
+                error,
+                "23001",
+                "categories_parent_id_fkey",
+            ):
+                raise ServiceError(
+                    "CATEGORY_IN_USE",
+                    "A category containing subcategories cannot be deleted.",
                     409,
                 ) from error
             raise

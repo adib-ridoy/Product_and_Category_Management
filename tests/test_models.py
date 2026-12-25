@@ -1,4 +1,7 @@
+import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import configure_mappers
+from sqlalchemy.orm import Session
 
 from app.database import Base
 from app.models import Category, Product
@@ -48,3 +51,37 @@ def test_models_declare_required_fields_and_integrity_rules() -> None:
         next(iter(product_table.c.category_id.foreign_keys)).ondelete
         == "RESTRICT"
     )
+
+
+def test_category_hierarchy_enforces_sibling_names_and_restricts_delete(
+    db_session: Session,
+) -> None:
+    drinks = Category(name="Drinks")
+    food = Category(name="Food")
+    juice = Category(name="Juice", parent=drinks)
+    db_session.add_all([drinks, food, juice])
+    db_session.flush()
+
+    assert juice.parent_id == drinks.id
+    assert juice in drinks.children
+    db_session.add(Category(name="juice", parent=food))
+    db_session.flush()
+
+    for duplicate in (
+        Category(name="DRINKS"),
+        Category(name="JUICE", parent_id=drinks.id),
+    ):
+        with pytest.raises(IntegrityError):
+            with db_session.begin_nested():
+                db_session.add(duplicate)
+                db_session.flush()
+
+    with pytest.raises(IntegrityError):
+        with db_session.begin_nested():
+            db_session.delete(drinks)
+            db_session.flush()
+
+    with pytest.raises(IntegrityError):
+        with db_session.begin_nested():
+            db_session.add(Category(name="Missing parent", parent_id=999999))
+            db_session.flush()
