@@ -266,6 +266,79 @@ def test_product_search_and_combined_filters(client: TestClient) -> None:
     assert skus({"name": "not found"}) == []
 
 
+def test_product_filter_includes_descendants_and_tracks_moves(
+    client: TestClient,
+) -> None:
+    def create_category(name: str, parent_id: int | None = None) -> int:
+        response = client.post(
+            "/api/v1/categories", json={"name": name, "parent_id": parent_id}
+        )
+        assert response.status_code == 201
+        return response.json()["id"]
+
+    drinks = create_category("Drinks")
+    juice = create_category("Juice", drinks)
+    orange = create_category("Orange", juice)
+    water = create_category("Water", drinks)
+    snacks = create_category("Snacks")
+    for sku, name, category_id, active in (
+        ("ROOT", "Orange drink", drinks, True),
+        ("CHILD", "Orange juice", juice, False),
+        ("DEEP", "Orange juice", orange, True),
+        ("SIBLING", "Water", water, True),
+        ("OTHER", "Orange snack", snacks, True),
+    ):
+        response = client.post(
+            "/api/v1/products",
+            json={
+                "name": name,
+                "sku": sku,
+                "price": "1.00",
+                "quantity": 1,
+                "is_active": active,
+                "category_id": category_id,
+            },
+        )
+        assert response.status_code == 201
+
+    def skus(params: dict[str, str | int]) -> list[str]:
+        response = client.get("/api/v1/products", params=params)
+        assert response.status_code == 200
+        return [item["sku"] for item in response.json()]
+
+    assert skus({"category_id": drinks}) == [
+        "ROOT", "CHILD", "DEEP", "SIBLING"
+    ]
+    assert skus({"category_id": juice}) == ["CHILD", "DEEP"]
+    assert skus({"category_id": orange}) == ["DEEP"]
+    assert skus({
+        "category_id": drinks,
+        "name": "ORANGE",
+        "is_active": "true",
+    }) == ["ROOT", "DEEP"]
+    assert skus({
+        "category_id": drinks,
+        "name": "orange",
+        "is_active": "false",
+    }) == ["CHILD"]
+    assert skus({"category_id": 999999}) == []
+    assert client.get("/api/v1/summary").json() == {
+        "total_products": 5,
+        "total_categories": 5,
+    }
+
+    moved = client.patch(
+        f"/api/v1/categories/{juice}", json={"parent_id": snacks}
+    )
+    assert moved.status_code == 200
+    assert skus({"category_id": drinks}) == ["ROOT", "SIBLING"]
+    assert skus({"category_id": snacks}) == ["CHILD", "DEEP", "OTHER"]
+    assert client.get("/api/v1/summary").json() == {
+        "total_products": 5,
+        "total_categories": 5,
+    }
+
+
 @pytest.mark.parametrize(
     "params",
     [

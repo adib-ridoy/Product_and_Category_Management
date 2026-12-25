@@ -1,7 +1,7 @@
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
-from app.models import Product
+from app.models import Category, Product
 
 
 class ProductRepository:
@@ -33,7 +33,19 @@ class ProductRepository:
                 Product.name.ilike(f"%{escaped_name}%", escape="\\")
             )
         if category_id is not None:
-            statement = statement.where(Product.category_id == category_id)
+            categories = (
+                select(Category.id)
+                .where(Category.id == category_id)
+                .cte(name="category_descendants", recursive=True)
+            )
+            categories = categories.union(
+                select(Category.id).join(
+                    categories, Category.parent_id == categories.c.id
+                )
+            )
+            statement = statement.where(
+                Product.category_id.in_(select(categories.c.id))
+            )
         if is_active is not None:
             statement = statement.where(Product.is_active.is_(is_active))
 
