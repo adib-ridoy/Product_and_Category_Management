@@ -1,13 +1,14 @@
 {
   "info": {
     "name": "Product and Category Management API",
-    "description": "Import this collection into Postman and select No Environment so collection variables are not overridden. Point baseUrl to an API using a disposable database, never real data. Run the requests in order: the first request generates a unique fictional name and SKU; successful create requests save their IDs for later requests. The last two delete requests remove the sample product and category. If a run is interrupted, clean up its sample records before starting again. Prices are decimal strings; quantities are whole numbers.",
+    "description": "Import this collection into Postman and select No Environment so collection variables are not overridden. Point baseUrl to an API using a disposable database, never real data. Run the requests in order: the first request generates a unique fictional name and SKU; successful create requests save their IDs for later requests. The cleanup requests remove the sample product, subcategory, and category. If a run is interrupted, clean up its sample records before starting again. Prices are decimal strings; quantities are whole numbers.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:8000/api/v1" },
     { "key": "runId", "value": "" },
     { "key": "categoryId", "value": "" },
+    { "key": "subcategoryId", "value": "" },
     { "key": "productId", "value": "" }
   ],
   "item": [
@@ -21,6 +22,7 @@
             "exec": [
               "pm.collectionVariables.set('runId', pm.variables.replaceIn('{{$guid}}'));",
               "pm.collectionVariables.set('categoryId', '');",
+              "pm.collectionVariables.set('subcategoryId', '');",
               "pm.collectionVariables.set('productId', '');"
             ]
           }
@@ -98,6 +100,101 @@
       }
     },
     {
+      "name": "04a - Create subcategory",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Created subcategory: 201', function () { pm.response.to.have.status(201); });",
+              "if (pm.response.code === 201) {",
+              "  const category = pm.response.json();",
+              "  pm.collectionVariables.set('subcategoryId', String(category.id));",
+              "  pm.test('Parent assigned', function () { pm.expect(String(category.parent_id)).to.eql(pm.collectionVariables.get('categoryId')); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Fictional Juice {{runId}}\",\n  \"parent_id\": {{categoryId}}\n}"
+        },
+        "url": "{{baseUrl}}/categories",
+        "description": "Creates a subcategory and saves its ID. Expected: 201."
+      }
+    },
+    {
+      "name": "04b - Reject category cycle",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Cycle rejected: 422', function () { pm.response.to.have.status(422); });",
+              "pm.test('Parent error code', function () { pm.expect(pm.response.json().error.code).to.eql('INVALID_CATEGORY_PARENT'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"parent_id\": {{subcategoryId}}\n}" },
+        "url": "{{baseUrl}}/categories/{{categoryId}}",
+        "description": "A parent cannot be moved under its descendant. Expected: 422 INVALID_CATEGORY_PARENT."
+      }
+    },
+    {
+      "name": "04c - Move subcategory to root",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Moved to root: 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Parent cleared', function () { pm.expect(pm.response.json().parent_id).to.eql(null); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"parent_id\": null\n}" },
+        "url": "{{baseUrl}}/categories/{{subcategoryId}}",
+        "description": "An explicit null moves the subcategory to the root. Expected: 200."
+      }
+    },
+    {
+      "name": "04d - Restore subcategory parent",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Restored parent: 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Parent matches category', function () { pm.expect(String(pm.response.json().parent_id)).to.eql(pm.collectionVariables.get('categoryId')); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"parent_id\": {{categoryId}}\n}" },
+        "url": "{{baseUrl}}/categories/{{subcategoryId}}",
+        "description": "Moves the sample subcategory back under the parent. Expected: 200."
+      }
+    },
+    {
       "name": "05 - Create product",
       "event": [
         {
@@ -116,10 +213,10 @@
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"Fictional Orange Juice\",\n  \"sku\": \"FICTIONAL-{{runId}}\",\n  \"price\": \"4.50\",\n  \"quantity\": 12,\n  \"is_active\": true,\n  \"category_id\": {{categoryId}}\n}"
+          "raw": "{\n  \"name\": \"Fictional Orange Juice\",\n  \"sku\": \"FICTIONAL-{{runId}}\",\n  \"price\": \"4.50\",\n  \"quantity\": 12,\n  \"is_active\": true,\n  \"category_id\": {{subcategoryId}}\n}"
         },
         "url": "{{baseUrl}}/products",
-        "description": "Creates a product in the sample category and saves its ID. Expected: 201."
+        "description": "Creates a product in the sample subcategory and saves its ID. Expected: 201."
       }
     },
     {
@@ -159,7 +256,7 @@
       "request": {
         "method": "GET",
         "url": "{{baseUrl}}/products?name=orange&category_id={{categoryId}}&is_active=true",
-        "description": "Combines case-insensitive name search, category, and active-status filters. Expected: 200."
+        "description": "Filters by the parent category, including its subcategory, and combines name and active-status filters. Expected: 200."
       }
     },
     {
@@ -282,7 +379,7 @@
       "request": {
         "method": "DELETE",
         "url": "{{baseUrl}}/categories/{{categoryId}}",
-        "description": "The inactive product still belongs to the category. Expected: 409 CATEGORY_IN_USE."
+        "description": "The category still contains a subcategory. Expected: 409 CATEGORY_IN_USE."
       }
     },
     {
@@ -320,6 +417,48 @@
         "method": "GET",
         "url": "{{baseUrl}}/products/{{productId}}",
         "description": "Demonstrates the missing-record error envelope after deletion. Expected: 404 PRODUCT_NOT_FOUND."
+      }
+    },
+    {
+      "name": "15a - Delete subcategory",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('Deleted subcategory: 204', function () { pm.response.to.have.status(204); });"]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/categories/{{subcategoryId}}",
+        "description": "Deletes the subcategory after its product is removed. Expected: 204."
+      }
+    },
+    {
+      "name": "15b - Reject missing parent",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Missing parent: 422', function () { pm.response.to.have.status(422); });",
+              "pm.test('Parent error code', function () { pm.expect(pm.response.json().error.code).to.eql('INVALID_CATEGORY_PARENT'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Fictional Missing Parent {{runId}}\",\n  \"parent_id\": {{subcategoryId}}\n}"
+        },
+        "url": "{{baseUrl}}/categories",
+        "description": "The saved subcategory ID was deleted in the previous request. Expected: 422 INVALID_CATEGORY_PARENT."
       }
     },
     {

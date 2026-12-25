@@ -196,6 +196,13 @@ erDiagram
 
 One category can contain zero or many products and child categories; each
 product belongs to exactly one category. A category's parent is optional.
+Subcategories can have their own children:
+
+```text
+Beverages
+`-- Juice
+    `-- Orange Juice
+```
 
 **Database constraints**
 
@@ -286,6 +293,22 @@ Replace `1` with the actual parent ID. To move a category, send a PATCH request
 with its new `parent_id`; send `{"parent_id": null}` to move it to the top
 level. Omitting `parent_id` in a PATCH leaves its existing parent unchanged.
 
+For example, replace `2` with the subcategory ID to move it to the top level:
+
+```powershell
+Invoke-RestMethod -Method Patch -Uri "http://127.0.0.1:8000/api/v1/categories/2" `
+  -ContentType "application/json" -Body '{"parent_id":null}'
+```
+
+`GET /api/v1/categories` returns a flat list, for example:
+
+```json
+[
+  {"id": 1, "name": "Fictional Beverages", "parent_id": null},
+  {"id": 2, "name": "Fictional Juice", "parent_id": 1}
+]
+```
+
 Use the returned category ID in the product request. The `1` below is only
 an example:
 
@@ -306,6 +329,7 @@ All three query parameters are optional. `category_id` must be a positive
 integer and includes products in that category and all descendant categories.
 `is_active` must be `true` or `false`. Summary counts include active and
 inactive products and count parent categories and subcategories together.
+Products can be assigned directly to any category level.
 
 ### Input and business rules
 
@@ -365,9 +389,9 @@ Import
 into Postman. Select **No Environment** to avoid overriding collection
 variables, set `baseUrl` to an API connected to a disposable database, and run
 the requests in order. The collection creates fictional records, captures
-their IDs, exercises success and error cases, and deletes the sample product
-and category at the end. If interrupted, clean up its sample records before
-starting again.
+their IDs, exercises hierarchy, filtering, and error cases, and deletes the
+sample product, subcategory, and parent category at the end. If interrupted,
+clean up its sample records before starting again.
 
 ## Testing
 
@@ -428,7 +452,7 @@ destructive tests against real data.
 | Zero, negative, and fractional values; missing, null, or unknown fields | Zero is accepted where valid; invalid input returns 422 without an unintended write | Automated schema and API tests |
 | Invalid category, missing record, and malformed request | Relevant 422 or 404 error uses the common envelope | Automated API tests |
 | Inspect model constraints and translate database errors | Models declare expected constraints; known database conflicts map to business errors | Automated model and service tests |
-| Fresh migration and database constraint enforcement | Upgrade reaches head, schema matches models, and constraints reject invalid writes | Manual verification on a fresh disposable PostgreSQL database |
+| Fresh migration and existing-category upgrade | Upgrade reaches head; existing categories become roots and constraints reject invalid writes | PostgreSQL migration test and manual verification on disposable databases |
 
 **Execution and exit criteria:**
 
@@ -439,7 +463,10 @@ destructive tests against real data.
    `alembic current` and `alembic check` as described in
    [Migrations](#migrations). Verify the unique indexes, foreign key,
    deletion restriction, and non-negative checks with fictional data inside
-   a transaction, then roll it back.
+   a transaction, then roll it back. Separately, on another disposable
+   database, migrate only to `bdea02da5848`, insert fictional categories,
+   upgrade to head, and confirm their names and IDs remain unchanged with
+   `parent_id` set to null.
 3. Optionally run the Postman collection in order against a disposable API
    database. If interrupted, clean up its sample records.
 4. The plan passes when both automated suites pass apart from the stated

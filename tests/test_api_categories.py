@@ -66,6 +66,12 @@ def test_category_parent_create_move_and_detach(client: TestClient) -> None:
         json={"name": "Orange", "parent_id": child["id"]},
     ).json()
     child_url = f"/api/v1/categories/{child['id']}"
+    assert client.get("/api/v1/categories").json() == [
+        first,
+        second,
+        child,
+        grandchild,
+    ]
 
     renamed = client.patch(child_url, json={"name": "Fresh Juice"})
     assert renamed.status_code == 200
@@ -197,3 +203,25 @@ def test_category_delete_endpoint_rejects_category_with_products(
             "details": [],
         }
     }
+
+
+def test_category_delete_endpoint_rejects_category_with_children(
+    client: TestClient,
+) -> None:
+    parent = client.post("/api/v1/categories", json={"name": "Drinks"}).json()
+    child = client.post(
+        "/api/v1/categories",
+        json={"name": "Juice", "parent_id": parent["id"]},
+    ).json()
+
+    response = client.delete(f"/api/v1/categories/{parent['id']}")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "CATEGORY_IN_USE"
+    assert client.get(f"/api/v1/categories/{child['id']}").json() == child
+    assert (
+        client.delete(f"/api/v1/categories/{child['id']}").status_code == 204
+    )
+    assert (
+        client.delete(f"/api/v1/categories/{parent['id']}").status_code == 204
+    )
