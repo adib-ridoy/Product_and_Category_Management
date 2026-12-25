@@ -33,13 +33,42 @@ def test_category_schemas_trim_and_reject_blank_names() -> None:
         CategoryCreate(name="   ")
 
     assert CategoryRead.model_validate(
-        SimpleNamespace(id=1, name="Beverages")
+        SimpleNamespace(id=1, name="Beverages", parent_id=None)
     ).name == "Beverages"
+
+
+def test_category_parent_optional_on_create_and_patch() -> None:
+    assert CategoryCreate(name="Drinks").parent_id is None
+    assert CategoryCreate(name="Juice", parent_id=1).parent_id == 1
+    omitted = CategoryUpdate(name="Juice")
+    detached = CategoryUpdate(parent_id=None)
+    assert "parent_id" not in omitted.model_fields_set
+    assert "parent_id" in detached.model_fields_set
+    assert detached.parent_id is None
+    assert CategoryUpdate(parent_id=1).parent_id == 1
+
+
+@pytest.mark.parametrize("parent_id", [0, -1, "1", True, 1.5])
+def test_category_schemas_reject_invalid_parent_id(
+    parent_id: object,
+) -> None:
+    with pytest.raises(ValidationError):
+        CategoryCreate.model_validate(
+            {"name": "Juice", "parent_id": parent_id}
+        )
+    with pytest.raises(ValidationError):
+        CategoryUpdate.model_validate({"parent_id": parent_id})
 
 
 @pytest.mark.parametrize(
     "payload",
-    [{}, {"name": None}, {"name": "   "}, {"unexpected": "value"}],
+    [
+        {},
+        {"name": None},
+        {"name": None, "parent_id": None},
+        {"name": "   "},
+        {"unexpected": "value"},
+    ],
 )
 def test_category_update_rejects_empty_or_invalid_patch(
     payload: dict[str, object],
@@ -137,7 +166,14 @@ def test_product_price_schema_documents_string_input() -> None:
 
 def test_patch_schemas_document_optional_non_null_fields() -> None:
     category_name = CategoryUpdate.model_json_schema()["properties"]["name"]
+    category_parent = CategoryUpdate.model_json_schema()["properties"][
+        "parent_id"
+    ]
     product_price = ProductUpdate.model_json_schema()["properties"]["price"]
 
     assert category_name["type"] == "string"
+    assert {item["type"] for item in category_parent["anyOf"]} == {
+        "integer",
+        "null",
+    }
     assert product_price["type"] == "string"

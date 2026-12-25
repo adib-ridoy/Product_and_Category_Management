@@ -19,7 +19,7 @@ def create_category(
     data: CategoryCreate,
     service: Annotated[CategoryService, Depends(get_category_service)],
 ) -> CategoryRead:
-    category = service.create_category(data.name)
+    category = service.create_category(data.name, parent_id=data.parent_id)
     return CategoryRead.model_validate(category)
 
 

@@ -209,11 +209,9 @@ product belongs to exactly one category. A category's parent is optional.
 - All fields except `parent_id` are non-null. Check constraints require
   `price >= 0` and `quantity >= 0`; price is stored as `NUMERIC(10,2)`.
 
-The database model supports category hierarchies, but the current API does not
-yet expose parent assignment or descendant-inclusive product filtering.
-Category lists and responses remain flat, and product category filters match
-only the supplied category ID. Cycle prevention and hierarchy management are
-not yet implemented.
+The API supports creating and moving categories through `parent_id`; category
+responses remain flat. Product category filters currently match only the
+supplied category ID, not its descendants.
 
 **Additional API validation:** Names and SKUs are trimmed and must not be
 blank; IDs must be positive; quantity must be a whole JSON number; and price
@@ -247,8 +245,8 @@ return JSON arrays; individual GET, POST, and PATCH requests return an object.
 
 | Operation | Request body | Response |
 | --- | --- | --- |
-| Create category | `{"name": "Fictional Beverages"}` | Category with `id` and `name` |
-| Update category | `{"name": "Fictional Drinks"}` | Updated category |
+| Create category | `{"name": "Fictional Beverages", "parent_id": null}` | Category with `id`, `name`, and `parent_id` |
+| Update category | `{"name": "Fictional Drinks"}` or `{"parent_id": 1}` | Updated category |
 | Create product | `name`, `sku`, `price`, `quantity`, `is_active`, `category_id` | Created product, including `id` |
 | Update product | One or more product fields, for example `{"quantity": 0, "is_active": false}` | Updated product |
 | Get summary | No body | `{"total_products": 1, "total_categories": 1}` |
@@ -277,6 +275,17 @@ Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/v1/categories" `
   -ContentType "application/json" -Body '{"name":"Fictional Beverages"}'
 ```
 
+To create a subcategory, pass the returned ID as `parent_id`:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/v1/categories" `
+  -ContentType "application/json" -Body '{"name":"Fictional Juice","parent_id":1}'
+```
+
+Replace `1` with the actual parent ID. To move a category, send a PATCH request
+with its new `parent_id`; send `{"parent_id": null}` to move it to the top
+level. Omitting `parent_id` in a PATCH leaves its existing parent unchanged.
+
 Use the returned category ID in the product request. The `1` below is only
 an example:
 
@@ -301,14 +310,16 @@ active and inactive products.
 
 - Category names are unique among siblings, and product SKUs are globally
   unique, ignoring case. Names and SKUs are trimmed and cannot be blank.
-  Categories created through the current API are top-level categories.
+- A category's optional `parent_id` must reference an existing category.
+  Categories cannot be moved under themselves or their descendants.
 - A product requires a name, SKU, price, quantity, active status, and an
   existing category ID.
 - Send price as a non-negative decimal **string**, with at most eight digits
   before the decimal point and two after it; for example, `"4.50"` or `"0"`.
   Responses serialize prices with two decimal places.
 - Quantity is a non-negative whole number, and `is_active` is a JSON boolean.
-- PATCH requests must include at least one valid field. Null values and
+- PATCH requests must include at least one valid field. A category's
+  `parent_id` can be null to make it top-level; other null values and
   unknown fields are rejected.
 - A category containing products, including inactive products, or child
   categories cannot be deleted. Successful deletes return 204 with no body.
@@ -339,6 +350,7 @@ application.
 | --- | --- | --- |
 | 422 | `VALIDATION_ERROR` | Missing field, invalid price, or negative quantity |
 | 422 | `INVALID_CATEGORY` | Product refers to a nonexistent category |
+| 422 | `INVALID_CATEGORY_PARENT` | Parent does not exist or would create a cycle |
 | 404 | `CATEGORY_NOT_FOUND` or `PRODUCT_NOT_FOUND` | Requested record does not exist |
 | 409 | `CATEGORY_NAME_CONFLICT` or `SKU_CONFLICT` | Duplicate sibling name or SKU, ignoring case |
 | 409 | `CATEGORY_IN_USE` | Attempt to delete a category with products or children |
@@ -407,6 +419,7 @@ destructive tests against real data.
 | Create, list, get, update, and delete an empty category | Correct data and success statuses; missing records return 404 | Automated category API and service tests |
 | Create, list, get, update, reassign, and delete a product | Changes persist, the category exists, and deleted products return 404 | Automated product API and service tests |
 | Duplicate sibling category name or SKU with different letter case | 409 with the relevant conflict code | Automated model, API, and service tests |
+| Create or move a category | Parent is valid, sibling names remain unique, and cycles are rejected | Automated schema, API, and service tests |
 | Delete a category containing an active or inactive product | 409 `CATEGORY_IN_USE`; the category remains | Automated API and service tests |
 | Delete a category containing children | 409 `CATEGORY_IN_USE`; the parent and children remain | Automated model and service tests |
 | Search by name and combine category and status filters | Only matching products are returned; name search ignores case | Automated repository and API tests |

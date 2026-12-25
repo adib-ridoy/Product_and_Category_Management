@@ -3,6 +3,8 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from app.schemas.common import PositiveIdentifier
+
 
 NonEmptyString = Annotated[
     str,
@@ -14,18 +16,20 @@ class CategoryCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: NonEmptyString
+    parent_id: PositiveIdentifier | None = None
 
 
 class CategoryUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: NonEmptyString | SkipJsonSchema[None] = None
+    parent_id: PositiveIdentifier | None = None
 
     @model_validator(mode="after")
     def validate_patch(self) -> "CategoryUpdate":
         if not self.model_fields_set:
             raise ValueError("At least one field must be provided.")
-        if self.name is None:
+        if "name" in self.model_fields_set and self.name is None:
             raise ValueError("name cannot be null.")
         return self
 
@@ -35,3 +39,4 @@ class CategoryRead(BaseModel):
 
     id: int
     name: str
+    parent_id: int | None

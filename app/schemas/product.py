@@ -16,13 +16,14 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from app.schemas.common import PositiveIdentifier
+
 
 NonEmptyString = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1),
 ]
 NonNegativeQuantity = Annotated[StrictInt, Field(ge=0)]
-PositiveIdentifier = Annotated[StrictInt, Field(gt=0)]
 _PRICE_PATTERN = re.compile(r"\d{1,8}(?:\.\d{1,2})?")
 
 
