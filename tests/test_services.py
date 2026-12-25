@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models import Category
 from app.repositories import CategoryRepository, ProductRepository
 from app.schemas import CategoryUpdate, ProductCreate, ProductUpdate
 from app.services import CategoryService, ProductService, ServiceError
@@ -78,6 +79,27 @@ def test_category_service_prevents_deleting_category_with_products(
     assert error.value.code == "CATEGORY_IN_USE"
     assert error.value.status_code == 409
     assert categories.get_category(category.id).name == "Beverages"
+
+
+def test_category_service_respects_siblings_and_child_deletion(
+    db_session: Session,
+) -> None:
+    categories, _ = _services(db_session)
+    first = categories.create_category("Drinks")
+    second = categories.create_category("Food")
+    child = Category(name="Juice", parent=first)
+    other_child = Category(name="Juice", parent=second)
+    db_session.add_all([child, other_child])
+    db_session.commit()
+
+    categories.update_category(child.id, CategoryUpdate(name="JUICE"))
+    assert categories.create_category("Juice").parent_id is None
+
+    with pytest.raises(ServiceError) as error:
+        categories.delete_category(first.id)
+    assert error.value.code == "CATEGORY_IN_USE"
+    assert error.value.status_code == 409
+    assert categories.get_category(child.id).parent_id == first.id
 
 
 def test_product_service_checks_category_and_sku(db_session: Session) -> None:
@@ -215,6 +237,27 @@ def test_category_delete_translates_database_foreign_key_failure(
     assert error.value.code == "CATEGORY_IN_USE"
     assert error.value.status_code == 409
     assert db_session.is_active
+
+
+def test_category_delete_translates_child_foreign_key_failure(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    categories, _ = _services(db_session)
+    category = categories.create_category("Drinks")
+
+    def fail_delete(*args: object) -> None:
+        raise IntegrityError(
+            "DELETE",
+            {},
+            _PostgresConstraintError("23001", "categories_parent_id_fkey"),
+        )
+
+    monkeypatch.setattr(CategoryRepository, "delete", fail_delete)
+    with pytest.raises(ServiceError) as error:
+        categories.delete_category(category.id)
+    assert error.value.code == "CATEGORY_IN_USE"
+    assert error.value.status_code == 409
 
 
 def test_category_name_conflict_uses_database_diagnostics(

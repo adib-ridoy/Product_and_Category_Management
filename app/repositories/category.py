@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.models import Category
@@ -20,11 +20,21 @@ class CategoryRepository:
     def get_by_id(self, category_id: int) -> Category | None:
         return self._session.get(Category, category_id)
 
-    def get_by_name(self, name: str) -> Category | None:
+    def get_by_name(
+        self, name: str, parent_id: int | None = None
+    ) -> Category | None:
         statement = select(Category).where(
-            func.lower(Category.name) == name.strip().lower()
+            func.lower(Category.name) == name.strip().lower(),
+            Category.parent_id == parent_id,
         )
         return self._session.scalar(statement)
+
+    def has_children(self, category_id: int) -> bool:
+        return bool(
+            self._session.scalar(
+                select(exists().where(Category.parent_id == category_id))
+            )
+        )
 
     def update(self, category: Category) -> Category:
         self._session.add(category)
