@@ -376,6 +376,15 @@ variable when finished if desired:
 Remove-Item Env:\TEST_DATABASE_URL
 ```
 
+### GitHub Actions CI
+
+The [CI workflow](.github/workflows/ci.yml) runs on pushes and pull requests.
+It installs the project on Python 3.12, runs the SQLite suite, verifies Alembic
+migrations on a fresh PostgreSQL test database, and runs the PostgreSQL suite.
+The PostgreSQL service and its example credentials exist only for the CI job;
+do not use real credentials in the workflow. View results and logs in the
+repository's **Actions** tab after pushing.
+
 ## Test plan
 
 **Objective:** Verify the functional requirements, business rules, response
