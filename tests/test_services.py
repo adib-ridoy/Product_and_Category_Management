@@ -281,6 +281,50 @@ def test_category_name_conflict_uses_database_diagnostics(
     assert db_session.is_active
 
 
+@pytest.mark.parametrize(
+    ("sqlstate", "constraint", "expected_code", "status"),
+    [
+        (
+            "23505",
+            "uq_categories_parent_name_ci",
+            "CATEGORY_NAME_CONFLICT",
+            409,
+        ),
+        (
+            "23503",
+            "categories_parent_id_fkey",
+            "INVALID_CATEGORY_PARENT",
+            422,
+        ),
+    ],
+)
+def test_category_create_translates_parent_constraint_failures(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    sqlstate: str,
+    constraint: str,
+    expected_code: str,
+    status: int,
+) -> None:
+    categories, _ = _services(db_session)
+    parent = categories.create_category("Drinks")
+
+    def fail_create(*args: object) -> None:
+        raise IntegrityError(
+            "INSERT",
+            {},
+            _PostgresConstraintError(sqlstate, constraint),
+        )
+
+    monkeypatch.setattr(CategoryRepository, "create", fail_create)
+    with pytest.raises(ServiceError) as error:
+        categories.create_category("Juice", parent_id=parent.id)
+
+    assert error.value.code == expected_code
+    assert error.value.status_code == status
+    assert db_session.is_active
+
+
 def test_unrelated_integrity_error_is_not_misclassified(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
